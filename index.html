@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Garden Game</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a2a3a; /* Initial background */
+            font-family: 'Verdana', sans-serif;
+        }
+        canvas { display: block; }
+        /* --- UI Containers --- */
+        #ui-container {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 15px;
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            z-index: 50;
+        }
+        #info-box {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(255, 215, 0, 0.9);
+            color: #4a3f00;
+            padding: 15px;
+            border-radius: 10px;
+            border: 2px solid #DAA520;
+            text-align: center;
+            font-size: 1rem;
+            max-width: 90%;
+            width: 450px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            z-index: 100;
+        }
+        #money-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #27ae60;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border: 2px solid #2ecc71;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        /* --- Tools --- */
+        .tool {
+            width: 60px;
+            height: 60px;
+            background-color: #ecf0f1;
+            border: 3px solid #bdc3c7;
+            border-radius: 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            user-select: none;
+            transition: all 0.2s ease;
+        }
+        .tool:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.2);
+        }
+        .tool.selected {
+            border-color: #3498db;
+            box-shadow: 0 0 15px #3498db;
+            background-color: #a5d6f5;
+        }
+        /* --- Modals --- */
+        .modal {
+            display: none;
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.6);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            background: #fdf6e3;
+            color: #657b83;
+            padding: 20px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 500px;
+            text-align: center;
+            border: 5px solid #cb9d52;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        .modal-content h2 { margin-top: 0; font-size: 2rem; color: #b58900; }
+        .items-container {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 60vh;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        .shop-item, .tool-item, .decor-item, .pet-item {
+            background: #eee8d5;
+            padding: 15px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 2px solid #cb9d52;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .shop-item.unavailable, .pet-item.unavailable, .tool-item.unavailable {
+            background: #ccc;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        .shop-item:hover, .tool-item:hover, .decor-item:hover, .pet-item:hover { background-color: #dcd5c4; }
+        .item-details { text-align: left; }
+        .item-details .name { font-size: 1.2rem; font-weight: bold; }
+        .item-details .description { font-size: 0.9rem; font-style: italic; }
+        .item-details .rarity-Common { color: #2aa198; }
+        .item-details .rarity-Rare { color: #d33682; }
+        .item-details .rarity-Legendary { color: #b58900; }
+        .item-details .rarity-Mythic { font-weight: bold; background: linear-gradient(45deg, #ff00ff, #00ffff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .item-price { font-size: 1.4rem; font-weight: bold; color: #27ae60; }
+        .modal-close {
+            margin-top: 20px;
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            background: #dc322f;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        .restock-timer { font-style: italic; margin-top: 15px; color: #839496; }
+        #quest-progress {
+            margin-top: 15px;
+            font-size: 1.1rem;
+        }
+        #quest-reward {
+            font-weight: bold;
+            color: #27ae60;
+        }
+        .settings-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <!-- Game UI -->
+    <div id="info-box">Welcome to Grow a Garden!</div>
+    <div id="money-display">$10</div>
+    <div id="ui-container">
+        <div class="tool" id="save-btn" title="Save Game">💾</div>
+        <div class="tool" id="load-btn" title="Load Game">📂</div>
+        <div class="tool" id="shop-btn" title="Open Plant Shop">🛒</div>
+        <div class="tool" id="pet-shop-btn" title="Open Pet Shop">🐾</div>
+        <div class="tool" id="tool-shed-btn" title="Open Tool Shed">🛠️</div>
+        <div class="tool" id="decor-shop-btn" title="Buy Decorations">🛋️</div>
+        <div class="tool" id="quest-btn" title="Quests">📜</div>
+        <div class="tool" id="settings-btn" title="Settings">⚙️</div>
+        <div class="tool" id="sell-tool" title="Sell Grown Plants & Fruit">💵</div>
+    </div>
+
+    <!-- Modals -->
+    <div id="shop-modal" class="modal">
+        <div class="modal-content">
+            <h2>Plant Shop</h2>
+            <div id="shop-items-container" class="items-container"></div>
+            <div class="restock-timer" id="plant-restock-timer"></div>
+            <button class="modal-close" id="shop-close-btn">Close</button>
+        </div>
+    </div>
+
+    <div id="pet-shop-modal" class="modal">
+        <div class="modal-content">
+            <h2>Pet Shop</h2>
+            <div id="pet-items-container" class="items-container"></div>
+            <div class="restock-timer" id="pet-restock-timer"></div>
+            <button class="modal-close" id="pet-shop-close-btn">Close</button>
+        </div>
+    </div>
+
+    <div id="tool-shed-modal" class="modal">
+        <div class="modal-content">
+            <h2>Tool Shed</h2>
+            <div id="tool-items-container" class="items-container"></div>
+            <button class="modal-close" id="tool-shed-close-btn">Close</button>
+        </div>
+    </div>
+
+    <div id="decor-shop-modal" class="modal">
+        <div class="modal-content">
+            <h2>Decorations</h2>
+            <div id="decor-items-container" class="items-container"></div>
+            <button class="modal-close" id="decor-shop-close-btn">Close</button>
+        </div>
+    </div>
+    
+    <div id="quest-modal" class="modal">
+        <div class="modal-content">
+            <h2>Quests</h2>
+            <div id="quest-description"></div>
+            <div id="quest-progress"></div>
+            <div id="quest-reward"></div>
+            <button class="modal-close" id="quest-close-btn">Close</button>
+        </div>
+    </div>
+    
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <h2>Settings</h2>
+            <div class="settings-row">
+                <label for="volume-slider">Sound Volume</label>
+                <input type="range" id="volume-slider" min="-40" max="0" value="-20">
+            </div>
+            <button class="modal-close" id="settings-close-btn">Close</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.157.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.157.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- SCENE & CORE ---
+        let scene, camera, renderer, controls;
+        let soilMesh, fireflies, sunLight, ambientLight, rainParticles, sellIndicator;
+        const plantsAndTrees = [];
+        const fruits = [];
+        const decorObjects = [];
+        const pets = [];
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const clock = new THREE.Clock();
+
+        // --- GAME STATE ---
+        let playerMoney = 10;
+        let selectedTool = null;
+        let movingPlant = null; // For the move tool
+        let shopStock = [];
+        let petShopStock = [];
+        let plantRestockInterval, petRestockInterval;
+        let placementGhost = null;
+        let autoSaveInterval;
+        let isLoading = false; // Prevents load spamming
+        let toolsOwned = {
+            expansion: false,
+            autoCollector: false,
+            goldenWateringCan: false,
+            move_tool: false,
+        };
+        let currentQuestIndex = 0;
+        let questProgress = 0;
+        let totalPlayTime = 0;
+        let legendaryUnlocked = false;
+        let achievements = {
+            reached600: false,
+            boughtLegendary: false,
+            plantedFirstPlant: false
+        };
+        let petAbilityTimers = {};
+
+        // --- SOUNDS ---
+        let clickSynth, plantSynth, sellSynth, questSynth;
+
+        // --- DAY/NIGHT & WEATHER ---
+        let cycleState = 'DAY';
+        let cycleTimer = 0;
+        const dayDuration = 300; // 5 minutes
+        const nightDuration = 240; // 4 minutes
+        const transitionDuration = 30; // 30 seconds
+        const daySettings = { skyColor: new THREE.Color(0x87CEEB), fogColor: new THREE.Color(0x87CEEB), ambientIntensity: 1.2, sunIntensity: 1.5 };
+        const nightSettings = { skyColor: new THREE.Color(0x1a2a3a), fogColor: new THREE.Color(0x1a2a3a), ambientIntensity: 0.5, sunIntensity: 0.3 };
+        
+        let inGameDayCounter = 0;
+        let weatherState = 'CLEAR'; // CLEAR, RAIN, STORM
+        let stormFlashTimer = 0;
+
+        // --- DEFINITIONS ---
+        const PLANT_TYPES = {
+            // Flowers
+            'common_daisy': { name: 'Daisy', rarity: 'Common', price: 10, sellValue: 15, growthTime: 30000, isPermanent: false },
+            'common_marigold': { name: 'Marigold', rarity: 'Common', price: 25, sellValue: 35, growthTime: 36000, isPermanent: false },
+            'common_sunflower': { name: 'Sunflower', rarity: 'Common', price: 30, sellValue: 50, growthTime: 40000, isPermanent: false },
+            'common_pansy': { name: 'Pansy', rarity: 'Common', price: 35, sellValue: 60, growthTime: 45000, isPermanent: false },
+            'rare_rose': { name: 'Rose', rarity: 'Rare', price: 75, sellValue: 125, growthTime: 60000, isPermanent: false },
+            'rare_tulip': { name: 'Glow Tulip', rarity: 'Rare', price: 110, sellValue: 185, growthTime: 54000, isPermanent: false },
+            'rare_orchid': { name: 'Orchid', rarity: 'Rare', price: 125, sellValue: 210, growthTime: 75000, isPermanent: false },
+            'legendary_crystal': { name: 'Crystal Bud', rarity: 'Legendary', price: 240, sellValue: 450, growthTime: 90000, isPermanent: false },
+            'legendary_lotus': { name: 'Sunstone Lotus', rarity: 'Legendary', price: 360, sellValue: 750, growthTime: 135000, isPermanent: false },
+            'mythic_celestial': { name: 'Celestial Bloom', rarity: 'Mythic', price: 1500, sellValue: 3600, growthTime: 270000, isPermanent: false },
+            // Permanent Plants
+            'common_berry_bush': { name: 'Berry Bush', rarity: 'Common', price: 80, isPermanent: true, fruitSellValue: 4, productionTime: 50000 },
+            'rare_glowshroom': { name: 'Glowshroom', rarity: 'Rare', price: 350, isPermanent: true, fruitSellValue: 20, productionTime: 100000 },
+            'legendary_moonpetal_flower': { name: 'Moonpetal Flower', rarity: 'Legendary', price: 900, isPermanent: true, fruitSellValue: 90, productionTime: 200000 },
+            'mythic_crystal_spire': { name: 'Crystal Spire', rarity: 'Mythic', price: 4500, isPermanent: true, fruitSellValue: 450, productionTime: 400000 },
+            // Trees
+            'common_apple_tree': { name: 'Apple Tree', rarity: 'Common', price: 100, isPermanent: true, fruitSellValue: 5, productionTime: 60000 },
+            'rare_lemon_tree': { name: 'Lemon Tree', rarity: 'Rare', price: 400, isPermanent: true, fruitSellValue: 25, productionTime: 120000 },
+            'legendary_gem_tree': { name: 'Gem Tree', rarity: 'Legendary', price: 1000, isPermanent: true, fruitSellValue: 100, productionTime: 240000 },
+            'mythic_starfruit_tree': { name: 'Starfruit Tree', rarity: 'Mythic', price: 5000, isPermanent: true, fruitSellValue: 500, productionTime: 480000 },
+        };
+        const PET_EGG_TYPES = {
+            'common_cat': { name: 'Cat Egg', rarity: 'Common', price: 75, hatchTime: 60000, ability: 'Finds $1-5 every minute.' },
+            'common_dog': { name: 'Dog Egg', rarity: 'Common', price: 75, hatchTime: 60000, ability: '15% chance to find bonus cash on sale.' },
+            'rare_owl': { name: 'Owl Egg', rarity: 'Rare', price: 300, hatchTime: 120000, ability: 'Increases all plant sell prices by 10%.' },
+            'legendary_dragon': { name: 'Dragon Egg', rarity: 'Legendary', price: 750, hatchTime: 240000, ability: 'Speeds up all plant growth by 5%.' },
+            'mythic_phoenix': { name: 'Phoenix Egg', rarity: 'Mythic', price: 3000, hatchTime: 480000, ability: '10% chance to get a free common seed on plant sale.' }
+        };
+        const TOOL_TYPES = {
+            'expansion': { id: 'expansion', name: 'Soil Expansion', price: 450, description: 'Permanently increases the size of your planting soil by 50%.', placeable: false },
+            'sprinkler': { id: 'sprinkler', name: 'Miracle Sprinkler', price: 600, description: 'Plants placed nearby grow 25% faster.', placeable: true },
+            'fertilizer': { id: 'fertilizer', name: 'Fertilizer', price: 150, description: 'Instantly grows one plant.', placeable: false, consumable: true },
+            'super_fertilizer': { id: 'super_fertilizer', name: 'Super Fertilizer', price: 600, description: 'Instantly grows ALL your plants.', placeable: false, consumable: true },
+            'golden_watering_can': { id: 'golden_watering_can', name: 'Golden Watering Can', price: 1500, description: 'Permanently speeds up all plant growth by 15%.', placeable: false },
+            'auto_collector': { id: 'auto_collector', name: 'Auto-Collector', price: 3000, description: 'Automatically sells grown plants.', placeable: false },
+            'move_tool': { id: 'move_tool', name: 'Relocation Shovel', price: 500, description: 'Allows you to move plants and trees to a new position.', placeable: false },
+        };
+        const DECOR_TYPES = {
+            'bench': { id: 'bench', name: 'Garden Bench', price: 150, description: 'A lovely place to sit.' },
+            'lamppost': { id: 'lamppost', name: 'Lamp Post', price: 240, description: 'Lights up your garden at night.' },
+            'fountain': { id: 'fountain', name: 'Fountain', price: 600, description: 'A beautiful centerpiece for your garden.' },
+            'gnome': { id: 'gnome', name: 'Garden Gnome', price: 100, description: 'A friendly garden guardian.' },
+            'bird_bath': { id: 'bird_bath', name: 'Bird Bath', price: 200, description: 'Attracts birds to your garden.' }
+        };
+        const QUESTS = [
+            { description: "Sell 5 Common plants.", type: 'sell', rarity: 'Common', goal: 5, reward: 50 },
+            { description: "Earn a total of $200.", type: 'earn', goal: 200, reward: 100 },
+            { description: "Sell 3 Rare plants.", type: 'sell', rarity: 'Rare', goal: 3, reward: 150 },
+            { description: "Own a pet.", type: 'own_pet', goal: 1, reward: 200 },
+            { description: "Sell a Legendary plant.", type: 'sell', rarity: 'Legendary', goal: 1, reward: 500 },
+        ];
+
+        // --- DOM ELEMENTS ---
+        const moneyDisplay = document.getElementById('money-display');
+        const infoBox = document.getElementById('info-box');
+        const uiContainer = document.getElementById('ui-container');
+        const shopModal = document.getElementById('shop-modal');
+        const toolShedModal = document.getElementById('tool-shed-modal');
+        const decorShopModal = document.getElementById('decor-shop-modal');
+        const petShopModal = document.getElementById('pet-shop-modal');
+        const settingsModal = document.getElementById('settings-modal');
+        const questModal = document.getElementById('quest-modal');
+        const plantRestockTimerDisplay = document.getElementById('plant-restock-timer');
+        const petRestockTimerDisplay = document.getElementById('pet-restock-timer');
+        const volumeSlider = document.getElementById('volume-slider');
+
+        // --- INITIALIZATION ---
+        function init() {
+            setupScene();
+            setupWorld();
+            setupUI();
+            setupSounds();
+            restockPlantShop();
+            restockPetShop();
+            populateToolShop();
+            populateDecorShop();
+            startRestockTimers();
+            loadGame(); // Attempt to load game on start
+            autoSaveInterval = setInterval(() => saveGame(false), 30000); // Auto-save every 30 seconds
+            animate();
+        }
+
+        function setupScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a2a3a);
+            scene.fog = new THREE.Fog(0x1a2a3a, 50, 200);
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 15, 30);
+            camera.lookAt(0, 0, 0);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+            
+            ambientLight = new THREE.AmbientLight(0x404060, 1.5);
+            scene.add(ambientLight);
+            sunLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            sunLight.position.set(20, 50, 20);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            scene.add(sunLight);
+            
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.minDistance = 5;
+            controls.maxDistance = 80;
+            controls.maxPolarAngle = Math.PI / 2 - 0.05;
+        }
+
+        function setupWorld() {
+            const grassGeometry = new THREE.PlaneGeometry(300, 300);
+            const grassMaterial = new THREE.MeshLambertMaterial({ color: 0x2d572c, name: 'grass' });
+            const grassMesh = new THREE.Mesh(grassGeometry, grassMaterial);
+            grassMesh.rotation.x = -Math.PI / 2;
+            grassMesh.receiveShadow = true;
+            grassMesh.name = "grass";
+            scene.add(grassMesh);
+
+            const soilGeometry = new THREE.BoxGeometry(20, 0.2, 10);
+            const soilMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2e1a, name: 'soil' });
+            soilMesh = new THREE.Mesh(soilGeometry, soilMaterial);
+            soilMesh.position.y = 0.1;
+            soilMesh.receiveShadow = true;
+            soilMesh.name = "soil";
+            scene.add(soilMesh);
+
+            createScenery();
+            createFireflies();
+            createRainEffect();
+            createSellIndicator();
+        }
+        
+        function createScenery() {
+            const treeMat = new THREE.MeshLambertMaterial({ color: 0x1a3a1a });
+            const rockMat = new THREE.MeshLambertMaterial({ color: 0x555555 });
+            
+            for(let i = 0; i < 100; i++) {
+                const isTree = Math.random() > 0.4;
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 20 + Math.random() * 80;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+
+                if (isTree) {
+                    const trunkHeight = Math.random() * 10 + 5;
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, trunkHeight, 8), treeMat);
+                    trunk.position.set(x, trunkHeight / 2, z);
+                    const leaves = new THREE.Mesh(new THREE.ConeGeometry(3, 8, 8), treeMat);
+                    leaves.position.set(x, trunkHeight + 3, z);
+                    scene.add(trunk);
+                    scene.add(leaves);
+                } else {
+                    const size = Math.random() * 2 + 1;
+                    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 0), rockMat);
+                    rock.position.set(x, size/2, z);
+                    scene.add(rock);
+                }
+            }
+        }
+
+        function createFireflies() {
+            const fireflyVertices = [];
+            for (let i = 0; i < 500; i++) {
+                const x = (Math.random() - 0.5) * 200;
+                const y = Math.random() * 30;
+                const z = (Math.random() - 0.5) * 200;
+                fireflyVertices.push(x, y, z);
+            }
+            const fireflyGeometry = new THREE.BufferGeometry();
+            fireflyGeometry.setAttribute('position', new THREE.Float32BufferAttribute(fireflyVertices, 3));
+            const fireflyMaterial = new THREE.PointsMaterial({ color: 0xffffaa, size: 0.3, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+            fireflies = new THREE.Points(fireflyGeometry, fireflyMaterial);
+            scene.add(fireflies);
+        }
+
+        function createRainEffect() {
+            const rainVertices = [];
+            for (let i = 0; i < 2000; i++) {
+                const x = Math.random() * 200 - 100;
+                const y = Math.random() * 50;
+                const z = Math.random() * 200 - 100;
+                rainVertices.push(x, y, z);
+            }
+            const rainGeometry = new THREE.BufferGeometry();
+            rainGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rainVertices, 3));
+            const rainMaterial = new THREE.PointsMaterial({ color: 0xaaaaee, size: 0.2, transparent: true, opacity: 0.6 });
+            rainParticles = new THREE.Points(rainGeometry, rainMaterial);
+            rainParticles.visible = false;
+            scene.add(rainParticles);
+        }
+
+        function createSellIndicator() {
+            const ringGeometry = new THREE.RingGeometry(0.8, 1, 32);
+            const ringMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00, side: THREE.DoubleSide });
+            sellIndicator = new THREE.Mesh(ringGeometry, ringMaterial);
+            sellIndicator.rotation.x = -Math.PI / 2;
+            sellIndicator.visible = false;
+            scene.add(sellIndicator);
+        }
+
+        function setupUI() {
+            updateMoneyDisplay();
+            uiContainer.addEventListener('click', handleUiContainerClick);
+            shopModal.addEventListener('click', handleShopModalClick);
+            toolShedModal.addEventListener('click', handleToolModalClick);
+            decorShopModal.addEventListener('click', handleDecorModalClick);
+            petShopModal.addEventListener('click', handlePetShopModalClick);
+            
+            settingsModal.addEventListener('click', (e) => {
+                if(e.target.closest('.modal-close')) settingsModal.style.display = 'none';
+            });
+            volumeSlider.addEventListener('input', (e) => {
+                Tone.Destination.volume.value = e.target.value;
+            });
+
+            questModal.addEventListener('click', (e) => {
+                if(e.target.closest('.modal-close')) questModal.style.display = 'none';
+            });
+            window.addEventListener('resize', onWindowResize, false);
+            document.addEventListener('mousemove', onDocumentMouseMove, false);
+            document.addEventListener('click', onDocumentMouseClick, false);
+        }
+
+        function setupSounds() {
+            clickSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.1, sustain: 0, release: 0.1 } }).toDestination();
+            plantSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination();
+            sellSynth = new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.1, sustain: 0, release: 0.1 } }).toDestination();
+            questSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.3, sustain: 0.1, release: 0.3 } }).toDestination();
+            
+            // Set initial volume
+            Tone.Destination.volume.value = volumeSlider.value;
+        }
+
+        // --- EVENT HANDLERS (DELEGATED) ---
+        function handleUiContainerClick(event) {
+            const target = event.target.closest('.tool');
+            if (!target) return;
+
+            clickSynth.triggerAttackRelease("C5", "8n");
+
+            if (target.id === 'save-btn') saveGame(true);
+            else if (target.id === 'load-btn') loadGame();
+            else if (target.id === 'shop-btn') shopModal.style.display = 'flex';
+            else if (target.id === 'pet-shop-btn') petShopModal.style.display = 'flex';
+            else if (target.id === 'tool-shed-btn') toolShedModal.style.display = 'flex';
+            else if (target.id === 'decor-shop-btn') decorShopModal.style.display = 'flex';
+            else if (target.id === 'settings-btn') settingsModal.style.display = 'flex';
+            else if (target.id === 'quest-btn') {
+                updateQuestUI();
+                questModal.style.display = 'flex';
+            }
+            else if (target.id === 'sell-tool') selectTool('sell', target);
+            else {
+                const toolType = target.dataset.toolType;
+                if (toolType) selectTool(toolType, target);
+            }
+        }
+
+        function handleShopModalClick(event) {
+            const itemEl = event.target.closest('.shop-item');
+            const closeBtn = event.target.closest('.modal-close');
+
+            if (itemEl && !itemEl.classList.contains('unavailable')) {
+                const plantType = itemEl.dataset.plantType;
+                const plantData = shopStock.find(p => p.type === plantType);
+                if (plantData && plantData.inStock) {
+                    buyPlant(plantData);
+                }
+            } else if (closeBtn) {
+                shopModal.style.display = 'none';
+            }
+        }
+        
+        function handlePetShopModalClick(event) {
+            const itemEl = event.target.closest('.pet-item');
+            const closeBtn = event.target.closest('.modal-close');
+
+            if (itemEl && !itemEl.classList.contains('unavailable')) {
+                const petType = itemEl.dataset.petType;
+                const petData = petShopStock.find(p => p.type === petType);
+                if (petData && petData.inStock) {
+                    buyPetEgg(petData);
+                }
+            } else if (closeBtn) {
+                petShopModal.style.display = 'none';
+            }
+        }
+
+        function handleToolModalClick(event) {
+            const itemEl = event.target.closest('.tool-item');
+            const closeBtn = event.target.closest('.modal-close');
+
+            if (itemEl && !itemEl.classList.contains('unavailable')) {
+                const toolId = itemEl.dataset.toolId;
+                if (toolId && TOOL_TYPES[toolId]) {
+                    buyTool(TOOL_TYPES[toolId]);
+                }
+            } else if (closeBtn) {
+                toolShedModal.style.display = 'none';
+            }
+        }
+
+        function handleDecorModalClick(event) {
+            const itemEl = event.target.closest('.decor-item');
+            const closeBtn = event.target.closest('.modal-close');
+
+            if (itemEl) {
+                const decorId = itemEl.dataset.decorId;
+                if (decorId && DECOR_TYPES[decorId]) {
+                    buyDecor(DECOR_TYPES[decorId]);
+                }
+            } else if (closeBtn) {
+                decorShopModal.style.display = 'none';
+            }
+        }
+
+        // --- SHOPS & MONEY ---
+        function restockPlantShop() {
+            const allPlants = Object.entries(PLANT_TYPES).map(([type, data]) => ({ ...data, type }));
+            
+            if (shopStock.length === 0) {
+                allPlants.forEach(plant => {
+                    shopStock.push({ ...plant, inStock: false });
+                });
+            }
+
+            shopStock.forEach(plant => {
+                let inStock = false;
+                switch (plant.rarity) {
+                    case 'Common':
+                        inStock = true;
+                        break;
+                    case 'Rare':
+                        if (Math.random() < 0.50) inStock = true;
+                        break;
+                    case 'Legendary':
+                        if (legendaryUnlocked && Math.random() < 0.20) inStock = true;
+                        break;
+                    case 'Mythic':
+                        if (legendaryUnlocked && Math.random() < 0.10) inStock = true;
+                        break;
+                }
+                plant.inStock = inStock;
+            });
+
+            populatePlantShopUI();
+        }
+        
+        function restockPetShop() {
+            const allPets = Object.entries(PET_EGG_TYPES).map(([type, data]) => ({ ...data, type }));
+
+            if (petShopStock.length === 0) {
+                allPets.forEach(pet => {
+                    petShopStock.push({ ...pet, inStock: false });
+                });
+            }
+
+            petShopStock.forEach(pet => {
+                let inStock = false;
+                switch (pet.rarity) {
+                    case 'Common':
+                        if (Math.random() < 0.8) inStock = true; // High chance for commons
+                        break;
+                    case 'Rare':
+                        if (Math.random() < 0.4) inStock = true;
+                        break;
+                    case 'Legendary':
+                        if (legendaryUnlocked && Math.random() < 0.15) inStock = true;
+                        break;
+                    case 'Mythic':
+                        if (legendaryUnlocked && Math.random() < 0.05) inStock = true;
+                        break;
+                }
+                pet.inStock = inStock;
+            });
+
+            populatePetShopUI();
+        }
+
+        function populatePlantShopUI() {
+            const container = shopModal.querySelector('#shop-items-container');
+            container.innerHTML = '';
+            shopStock.sort((a, b) => a.price - b.price).forEach(item => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'shop-item';
+                itemEl.dataset.plantType = item.type;
+
+                const priceDisplay = item.inStock ? `$${item.price}` : 'No Stock';
+                
+                if (!item.inStock || (item.inStock && playerMoney < item.price)) {
+                    itemEl.classList.add('unavailable');
+                }
+                
+                itemEl.innerHTML = `<div class="item-details"><div class="name">${item.name}</div><div class="rarity-${item.rarity}">${item.rarity}</div></div><div class="item-price">${priceDisplay}</div>`;
+                container.appendChild(itemEl);
+            });
+        }
+        
+        function populatePetShopUI() {
+            const container = petShopModal.querySelector('#pet-items-container');
+            container.innerHTML = '';
+            petShopStock.sort((a, b) => a.price - b.price).forEach(item => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'pet-item';
+                itemEl.dataset.petType = item.type;
+
+                const priceDisplay = item.inStock ? `$${item.price}` : 'No Stock';
+
+                if (!item.inStock || (item.inStock && playerMoney < item.price)) {
+                    itemEl.classList.add('unavailable');
+                }
+                
+                itemEl.innerHTML = `<div class="item-details"><div class="name">${item.name}</div><div class="rarity-${item.rarity}">${item.rarity}</div><div class="description">${item.ability}</div></div><div class="item-price">${priceDisplay}</div>`;
+                container.appendChild(itemEl);
+            });
+        }
+        
+        function populateToolShop() {
+            const container = toolShedModal.querySelector('#tool-items-container');
+            container.innerHTML = '';
+            Object.values(TOOL_TYPES).forEach(item => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'tool-item';
+                itemEl.id = `tool-item-${item.id}`;
+                itemEl.dataset.toolId = item.id;
+                
+                if (!item.consumable && toolsOwned[item.id]) {
+                    itemEl.classList.add('unavailable');
+                }
+                 if (playerMoney < item.price) {
+                    itemEl.classList.add('unavailable');
+                }
+
+                itemEl.innerHTML = `<div class="item-details"><div class="name">${item.name}</div><div class="description">${item.description}</div></div><div class="item-price">$${item.price}</div>`;
+                container.appendChild(itemEl);
+            });
+        }
+
+        function populateDecorShop() {
+            const container = decorShopModal.querySelector('#decor-items-container');
+            container.innerHTML = '';
+            Object.values(DECOR_TYPES).forEach(item => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'decor-item';
+                itemEl.id = `decor-item-${item.id}`;
+                itemEl.dataset.decorId = item.id;
+                 if (playerMoney < item.price) {
+                    itemEl.classList.add('unavailable');
+                }
+                itemEl.innerHTML = `<div class="item-details"><div class="name">${item.name}</div><div class="description">${item.description}</div></div><div class="item-price">$${item.price}</div>`;
+                container.appendChild(itemEl);
+            });
+        }
+
+        function buyPlant(plantData) {
+            if (playerMoney >= plantData.price) {
+                playerMoney -= plantData.price;
+                updateMoneyDisplay();
+                const plantTool = document.createElement('div');
+                plantTool.className = 'tool';
+                plantTool.title = `Plant ${plantData.name}`;
+                plantTool.innerHTML = getItemEmoji(plantData.type);
+                plantTool.dataset.toolType = plantData.type;
+                uiContainer.appendChild(plantTool);
+                selectTool(plantData.type, plantTool);
+                shopModal.style.display = 'none';
+                updateInfoBox(`Selected ${plantData.name} seed. Click on the soil to plant it.`);
+            } else {
+                updateInfoBox("You don't have enough money for that!");
+            }
+        }
+        
+        function buyPetEgg(petData) {
+            if (playerMoney >= petData.price) {
+                playerMoney -= petData.price;
+                updateMoneyDisplay();
+                
+                const egg = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshStandardMaterial({ color: 0xfff0e1 }));
+                egg.position.set(Math.random() * 10 - 5, 0.5, Math.random() * 5 - 2.5);
+                egg.userData.petInfo = { ...petData, isEgg: true, hatched: false, hatchFinishTime: Date.now() + petData.hatchTime };
+                scene.add(egg);
+                pets.push(egg);
+
+                setTimeout(() => hatchPet(egg), petData.hatchTime);
+
+                petShopModal.style.display = 'none';
+                updateInfoBox(`You bought a ${petData.name}! It will hatch soon.`);
+                checkQuestProgress({ type: 'own_pet' });
+            } else {
+                updateInfoBox("You don't have enough money for that!");
+            }
+        }
+        
+        function buyTool(toolData) {
+            if (playerMoney >= toolData.price) {
+                playerMoney -= toolData.price;
+                updateMoneyDisplay();
+                
+                if (toolData.id === 'move_tool') {
+                    toolsOwned.move_tool = true;
+                    const moveToolButton = document.createElement('div');
+                    moveToolButton.className = 'tool';
+                    moveToolButton.title = 'Move Plant';
+                    moveToolButton.innerHTML = getItemEmoji('move_tool');
+                    moveToolButton.addEventListener('click', () => selectTool('move', moveToolButton));
+                    uiContainer.appendChild(moveToolButton);
+                } else if (toolData.placeable) {
+                    const toolButton = document.createElement('div');
+                    toolButton.className = 'tool';
+                    toolButton.title = `Place ${toolData.name}`;
+                    toolButton.innerHTML = getItemEmoji(toolData.id);
+                    toolButton.dataset.toolType = toolData.id;
+                    uiContainer.appendChild(toolButton);
+                    selectTool(toolData.id, toolButton);
+                } else if (toolData.consumable) {
+                     if (toolData.id === 'super_fertilizer') {
+                        plantsAndTrees.forEach(p => {
+                           if (p.userData.plantInfo && !p.userData.plantInfo.isGrown) {
+                               growPlant(p, true); // Force instant growth
+                           }
+                        });
+                        updateInfoBox(`Used Super Fertilizer! All plants are now fully grown.`);
+                    } else {
+                        const toolButton = document.createElement('div');
+                        toolButton.className = 'tool';
+                        toolButton.title = `Use ${toolData.name}`;
+                        toolButton.innerHTML = getItemEmoji(toolData.id);
+                        toolButton.dataset.toolType = toolData.id;
+                        uiContainer.appendChild(toolButton);
+                        selectTool(toolData.id, toolButton);
+                    }
+                }
+                else {
+                    toolsOwned[toolData.id] = true;
+                    if (toolData.id === 'expansion') soilMesh.scale.set(1.5, 1, 1.5);
+                    updateInfoBox(`Purchased the ${toolData.name}!`);
+                }
+                
+                document.getElementById(`tool-item-${toolData.id}`).classList.add('unavailable');
+                toolShedModal.style.display = 'none';
+            } else {
+                updateInfoBox("You don't have enough money for that!");
+            }
+        }
+
+        function buyDecor(decorData) {
+            if (playerMoney >= decorData.price) {
+                playerMoney -= decorData.price;
+                updateMoneyDisplay();
+                const decorTool = document.createElement('div');
+                decorTool.className = 'tool';
+                decorTool.title = `Place ${decorData.name}`;
+                decorTool.innerHTML = getItemEmoji(decorData.id);
+                decorTool.dataset.toolType = decorData.id;
+                uiContainer.appendChild(decorTool);
+                selectTool(decorData.id, decorTool);
+                decorShopModal.style.display = 'none';
+                updateInfoBox(`Selected ${decorData.name}. Click on the ground to place it.`);
+            } else {
+                updateInfoBox("You don't have enough money for that!");
+            }
+        }
+
+        function grantPlant(plantData) {
+            const plantTool = document.createElement('div');
+            plantTool.className = 'tool';
+            plantTool.title = `Plant ${plantData.name}`;
+            plantTool.innerHTML = getItemEmoji(plantData.type);
+            plantTool.dataset.toolType = plantData.type;
+            uiContainer.appendChild(plantTool);
+            selectTool(plantData.type, plantTool); // Automatically select the new free plant
+            updateInfoBox(`Your Phoenix found a free ${plantData.name} seed!`);
+        }
+        
+        function sellPlant(plantObject) {
+            if (!plantObject?.userData.plantInfo?.isGrown) return;
+            const plantInfo = plantObject.userData.plantInfo;
+            
+            let sellValue = plantInfo.sellValue;
+            // Check for Owl pet buff
+            if (pets.some(p => p.userData.petInfo?.type === 'rare_owl' && p.userData.petInfo.hatched)) {
+                sellValue = Math.round(sellValue * 1.10);
+            }
+
+            playerMoney += sellValue;
+            
+            // Check for Dog pet buff
+            if (pets.some(p => p.userData.petInfo?.type === 'common_dog' && p.userData.petInfo.hatched)) {
+                if (Math.random() < 0.15) {
+                    const bonus = Math.floor(Math.random() * 41) + 10; // 10 to 50
+                    playerMoney += bonus;
+                    updateInfoBox(`Your dog found a bonus $${bonus}!`);
+                }
+            }
+            
+            updateMoneyDisplay();
+            sellSynth.triggerAttackRelease("G5", "16n");
+            updateInfoBox(`Sold a ${plantInfo.name} for $${sellValue}!`);
+            
+            // Check for Phoenix pet ability
+            if (pets.some(p => p.userData.petInfo?.type === 'mythic_phoenix' && p.userData.petInfo.hatched)) {
+                if (Math.random() < 0.10) {
+                     const commonPlants = Object.entries(PLANT_TYPES).filter(([_, data]) => data.rarity === 'Common' && !data.isPermanent);
+                     const [type, data] = commonPlants[Math.floor(Math.random() * commonPlants.length)];
+                     grantPlant({ ...data, type }); // Use the new grantPlant function
+                }
+            }
+
+            scene.remove(plantObject);
+            const plantIndex = plantsAndTrees.findIndex(p => p.uuid === plantObject.uuid);
+            if(plantIndex > -1) plantsAndTrees.splice(plantIndex, 1);
+            
+            checkQuestProgress({ type: 'sell', rarity: plantInfo.rarity });
+        }
+
+        function harvestAndSellFruit(fruitObject) {
+            if (!fruitObject || !fruitObject.userData.isFruit) return;
+            const fruitInfo = fruitObject.userData;
+            playerMoney += fruitInfo.sellValue;
+
+            // Check for Dog pet buff
+            if (pets.some(p => p.userData.petInfo?.type === 'common_dog' && p.userData.petInfo.hatched)) {
+                if (Math.random() < 0.15) {
+                    const bonus = Math.floor(Math.random() * 41) + 10; // 10 to 50
+                    playerMoney += bonus;
+                    updateInfoBox(`Your dog found a bonus $${bonus}!`);
+                }
+            }
+
+            updateMoneyDisplay();
+            sellSynth.triggerAttackRelease("A5", "16n");
+            updateInfoBox(`Harvested fruit for $${fruitInfo.sellValue}!`);
+
+            // Find parent tree and reset its production timer
+            const parentTree = scene.getObjectByProperty('uuid', fruitInfo.parentTreeUUID);
+            if (parentTree) {
+                parentTree.userData.plantInfo.nextProductionTime = Date.now() + parentTree.userData.plantInfo.productionTime;
+                parentTree.userData.plantInfo.hasFruit = false;
+            }
+
+            scene.remove(fruitObject);
+            const fruitIndex = fruits.findIndex(f => f.uuid === fruitObject.uuid);
+            if (fruitIndex > -1) fruits.splice(fruitIndex, 1);
+        }
+
+        // --- PLANTING & GROWTH ---
+        function plantSeed(position, plantData) {
+            if (plantData.isPermanent) {
+                plantPermanent(position, plantData);
+                return;
+            }
+
+            plantSynth.triggerAttackRelease("C4", "8n");
+            const saplingGroup = new THREE.Group();
+            const stemGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8);
+            const stemMat = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+            const stem = new THREE.Mesh(stemGeo, stemMat);
+            stem.position.y = 0.25;
+            saplingGroup.add(stem);
+            
+            saplingGroup.position.copy(position);
+            saplingGroup.position.y = 0.2;
+            saplingGroup.castShadow = true;
+            
+            let currentGrowthTime = plantData.growthTime;
+            // Apply buffs
+            if (toolsOwned.goldenWateringCan) currentGrowthTime *= 0.85;
+            if (pets.some(p => p.userData.petInfo?.type === 'legendary_dragon' && p.userData.petInfo.hatched)) currentGrowthTime *= 0.95;
+
+            saplingGroup.userData.plantInfo = { ...plantData, isGrown: false, plantedAt: Date.now(), finalGrowthTime: currentGrowthTime };
+            scene.add(saplingGroup);
+            plantsAndTrees.push(saplingGroup);
+            
+            setTimeout(() => growPlant(saplingGroup), currentGrowthTime);
+        }
+
+        function plantPermanent(position, plantData) {
+            plantSynth.triggerAttackRelease("G3", "4n");
+            const model = createGrownPlant(plantData.type);
+            model.position.copy(position);
+            model.position.y = 0.1;
+            model.userData.plantInfo = {
+                ...plantData,
+                isGrown: true,
+                hasFruit: false,
+                nextProductionTime: Date.now() + plantData.productionTime
+            };
+            scene.add(model);
+            plantsAndTrees.push(model);
+        }
+
+        function growPlant(sapling, isInstant = false) {
+            const plantInfo = sapling.userData.plantInfo;
+            if (!plantInfo || (plantInfo.isGrown && !isInstant) || plantInfo.isPermanent) return;
+
+            scene.remove(sapling);
+            const plantIndex = plantsAndTrees.findIndex(p => p.uuid === sapling.uuid);
+
+            let flowerGroup = createGrownPlant(plantInfo.type);
+            
+            if (flowerGroup) {
+                flowerGroup.position.copy(sapling.position);
+                flowerGroup.userData.plantInfo = { ...plantInfo, isGrown: true };
+                scene.add(flowerGroup);
+                if(plantIndex > -1) plantsAndTrees[plantIndex] = flowerGroup;
+
+                if (toolsOwned.autoCollector) {
+                    setTimeout(() => sellPlant(flowerGroup), 1000);
+                }
+            }
+        }
+
+        function hatchPet(egg) {
+            const petInfo = egg.userData.petInfo;
+            if (!petInfo || petInfo.hatched) return;
+
+            scene.remove(egg);
+            const petIndex = pets.findIndex(p => p.uuid === egg.uuid);
+
+            let petModel = createHatchedPet(petInfo.type);
+
+            if (petModel) {
+                petModel.position.copy(egg.position);
+                petModel.userData.petInfo = { ...petInfo, isEgg: false, hatched: true };
+                scene.add(petModel);
+                if (petIndex > -1) pets[petIndex] = petModel;
+                updateInfoBox(`Your ${petInfo.name} has hatched!`);
+            }
+        }
+
+        // --- DECOR PLACEMENT ---
+        function placeItem(position, itemType) {
+            let itemObject;
+            if (DECOR_TYPES[itemType]) {
+                itemObject = createDecorItem(itemType);
+            } else if (TOOL_TYPES[itemType]) {
+                itemObject = createToolItem(itemType);
+            }
+            
+            if (itemObject) {
+                itemObject.position.copy(position);
+                itemObject.position.y += 0.1;
+                itemObject.userData.itemType = itemType;
+                scene.add(itemObject);
+                decorObjects.push(itemObject);
+            }
+        }
+
+        function createPlacementGhost(itemType) {
+            if (placementGhost) scene.remove(placementGhost);
+
+            let ghostObject;
+            if (PLANT_TYPES[itemType]) {
+                ghostObject = createGrownPlant(itemType);
+            } else if (DECOR_TYPES[itemType]) {
+                ghostObject = createDecorItem(itemType);
+            } else if (TOOL_TYPES[itemType]) {
+                ghostObject = createToolItem(itemType);
+            }
+
+            if (ghostObject) {
+                ghostObject.traverse(child => {
+                    if (child.isMesh) {
+                        child.material = new THREE.MeshBasicMaterial({ color: 0x00ff00, transparent: true, opacity: 0.5, depthWrite: false });
+                    }
+                });
+                placementGhost = ghostObject;
+                placementGhost.visible = false;
+                scene.add(placementGhost);
+            }
+        }
+
+        // --- MODELS ---
+        function createAppleTree() {
+            const group = new THREE.Group();
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+            const leavesMat = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 5, 8), trunkMat);
+            trunk.position.y = 2.5;
+            const leaves = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), leavesMat);
+            leaves.position.y = 6;
+            group.add(trunk, leaves);
+            return group;
+        }
+
+        function createBerryBush() {
+            const group = new THREE.Group();
+            const leavesMat = new THREE.MeshLambertMaterial({ color: 0x2f4f4f });
+            const bush = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 6), leavesMat);
+            bush.position.y = 1.5;
+            group.add(bush);
+            return group;
+        }
+
+        function createGlowshroom() {
+            const group = new THREE.Group();
+            const stemMat = new THREE.MeshLambertMaterial({ color: 0xeeeeee });
+            const capMat = new THREE.MeshPhongMaterial({ color: 0x8a2be2, emissive: 0x8a2be2, emissiveIntensity: 0.5 });
+            for(let i = 0; i < 3; i++) {
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5 + Math.random(), 8), stemMat);
+                const cap = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 8, 0, Math.PI), capMat);
+                const x = (Math.random() - 0.5) * 1.5;
+                const z = (Math.random() - 0.5) * 1.5;
+                stem.position.set(x, (0.5 + Math.random()) / 2, z);
+                cap.position.set(x, (0.5 + Math.random()), z);
+                group.add(stem, cap);
+            }
+            return group;
+        }
+
+        function createFruit(color, parentPlant) {
+            const fruitMat = new THREE.MeshStandardMaterial({ color: color });
+            const fruitMesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 12), fruitMat);
+            fruitMesh.userData = {
+                isFruit: true,
+                sellValue: parentPlant.userData.plantInfo.fruitSellValue,
+                parentTreeUUID: parentPlant.uuid
+            };
+            
+            const parentPos = parentPlant.position;
+            const plantType = parentPlant.userData.plantInfo.type;
+            let yOffset = 5;
+            if (plantType.includes('bush')) yOffset = 1.5;
+            if (plantType.includes('shroom')) yOffset = 1;
+
+            fruitMesh.position.set(
+                parentPos.x + (Math.random() - 0.5) * 2,
+                parentPos.y + yOffset + (Math.random() - 0.5),
+                parentPos.z + (Math.random() - 0.5) * 2
+            );
+            return fruitMesh;
+        }
+
+        function createDaisy() { 
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 8), new THREE.MeshLambertMaterial({ color: 0x228B22 }));
+            stem.position.y = 0.75; stem.castShadow = true; group.add(stem);
+            const center = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), new THREE.MeshLambertMaterial({ color: 0xFFD700 }));
+            center.position.y = 1.65; center.castShadow = true; group.add(center);
+            for (let i = 0; i < 12; i++) {
+                const petal = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.2), new THREE.MeshLambertMaterial({ color: 0xFFFFFF }));
+                petal.position.y = 1.65;
+                petal.rotation.y = (i / 12) * Math.PI * 2;
+                petal.translateZ(0.4);
+                group.add(petal);
+            }
+            return group;
+        }
+        function createMarigold() {
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 8), new THREE.MeshLambertMaterial({ color: 0x228B22 }));
+            stem.position.y = 0.6; stem.castShadow = true; group.add(stem);
+            const petalMat = new THREE.MeshPhongMaterial({ color: 0xFFA500, side: THREE.DoubleSide });
+            for (let i = 0; i < 40; i++) {
+                const petal = new THREE.Mesh(new THREE.CircleGeometry(0.3, 8), petalMat);
+                petal.position.set(Math.random() * 0.2 - 0.1, 1.2 + Math.random() * 0.2, Math.random() * 0.2 - 0.1);
+                petal.rotation.x = Math.random() * Math.PI;
+                petal.rotation.y = Math.random() * Math.PI;
+                group.add(petal);
+            }
+            return group;
+        }
+        function createSunflower() {
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 2.5, 8), new THREE.MeshLambertMaterial({ color: 0x228B22 }));
+            stem.position.y = 1.25; stem.castShadow = true; group.add(stem);
+            const center = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.2, 32), new THREE.MeshLambertMaterial({ color: 0x583A08 }));
+            center.position.y = 2.6; center.rotation.x = Math.PI / 2; center.castShadow = true; group.add(center);
+            const petalMat = new THREE.MeshLambertMaterial({ color: 0xFFD700 });
+            for (let i = 0; i < 24; i++) {
+                const petal = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.8, 4, 8), petalMat);
+                petal.position.y = 2.6;
+                petal.rotation.y = (i / 24) * Math.PI * 2;
+                petal.translateZ(0.8);
+                group.add(petal);
+            }
+            return group;
+        }
+        function createRose() { 
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.8, 8), new THREE.MeshLambertMaterial({ color: 0x1A4314 }));
+            stem.position.y = 0.9; stem.castShadow = true; group.add(stem);
+            const petalMat = new THREE.MeshPhongMaterial({ color: 0xC00000, side: THREE.DoubleSide });
+            for (let i = 0; i < 25; i++) {
+                const petal = new THREE.Mesh(new THREE.CircleGeometry(0.4, 32), petalMat);
+                petal.position.set(Math.random() * 0.1 - 0.05, 1.8 + i * 0.03, Math.random() * 0.1 - 0.05);
+                petal.rotation.x = Math.PI / 2 + Math.random() * 0.5 - 0.25;
+                petal.rotation.y = Math.random() * Math.PI;
+                group.add(petal);
+            }
+            return group;
+        }
+        function createGlowTulip() { 
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.7, 8), new THREE.MeshLambertMaterial({ color: 0x33691E }));
+            stem.position.y = 0.85; stem.castShadow = true; group.add(stem);
+            const petalMat = new THREE.MeshPhongMaterial({ color: 0xFF7043, emissive: 0xE65100, shininess: 80 });
+            for (let i = 0; i < 6; i++) {
+                const petal = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8, 0, Math.PI), petalMat);
+                petal.scale.set(1, 1.5, 1);
+                petal.position.y = 1.7;
+                petal.rotation.y = (i / 6) * Math.PI * 2;
+                petal.rotation.x = 0.5;
+                group.add(petal);
+            }
+            return group;
+        }
+        function createOrchid() {
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 8), new THREE.MeshLambertMaterial({ color: 0x4A6A4A }));
+            stem.position.y = 0.75; stem.castShadow = true; group.add(stem);
+            const petalMat = new THREE.MeshPhongMaterial({ color: 0xDA70D6, side: THREE.DoubleSide });
+            for (let i = 0; i < 5; i++) {
+                const petal = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), petalMat);
+                petal.scale.set(1.5, 0.5, 1);
+                petal.position.y = 1.6;
+                petal.rotation.y = (i / 5) * Math.PI * 2;
+                petal.rotation.x = Math.PI / 4;
+                petal.translateZ(0.3);
+                group.add(petal);
+            }
+            return group;
+        }
+        function createCrystalFlower() { 
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2, 8), new THREE.MeshPhongMaterial({ color: 0xADD8E6, transparent: true, opacity: 0.7 }));
+            stem.position.y = 1; stem.castShadow = true; group.add(stem);
+            const crystalMat = new THREE.MeshPhongMaterial({ color: 0x00FFFF, emissive: 0x40E0D0, shininess: 100 });
+            for (let i = 0; i < 5; i++) {
+                const crystal = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), crystalMat);
+                const angle = (i / 5) * Math.PI * 2;
+                crystal.position.set(Math.cos(angle) * 0.5, 2.2, Math.sin(angle) * 0.5);
+                group.add(crystal);
+            }
+            const centerCrystal = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), crystalMat);
+            centerCrystal.position.y = 2.4;
+            group.add(centerCrystal);
+            return group;
+        }
+        function createSunstoneLotus() { 
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.5, 8), new THREE.MeshLambertMaterial({ color: 0x4B5320 }));
+            stem.position.y = 0.25; stem.castShadow = true; group.add(stem);
+            const petalMat = new THREE.MeshPhongMaterial({ color: 0xFFB300, emissive: 0xFF6F00, shininess: 100, side: THREE.DoubleSide });
+            for (let i = 0; i < 16; i++) {
+                const petal = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 8, 0, Math.PI / 2), petalMat);
+                petal.scale.set(0.5, 1, 1);
+                petal.position.y = 0.5;
+                petal.rotation.y = (i / 16) * Math.PI * 2;
+                petal.rotation.x = Math.PI / 2;
+                petal.rotation.z = 0.5 - (i % 2) * 0.2;
+                group.add(petal);
+            }
+            return group;
+        }
+        function createCelestialBloom() {
+            const group = new THREE.Group();
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2, 8), new THREE.MeshPhongMaterial({ color: 0x98FB98, emissive: 0x98FB98, emissiveIntensity: 0.2 }));
+            stem.position.y = 1; stem.castShadow = true; group.add(stem);
+            const particleMat = new THREE.PointsMaterial({ size: 0.1, color: 0xFFFFFF, map: createStarTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+            const particleGeo = new THREE.SphereGeometry(0.8, 16, 16);
+            const particles = new THREE.Points(particleGeo, particleMat);
+            particles.position.y = 2.2;
+            group.add(particles);
+            return group;
+        }
+        function createStarTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const context = canvas.getContext('2d');
+            const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+            gradient.addColorStop(0, 'rgba(255,255,255,1)');
+            gradient.addColorStop(0.2, 'rgba(255,255,200,1)');
+            gradient.addColorStop(0.4, 'rgba(200,200,255,0.5)');
+            gradient.addColorStop(1, 'rgba(255,255,255,0)');
+            context.fillStyle = gradient;
+            context.fillRect(0, 0, 64, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+        function createBench() {
+            const group = new THREE.Group();
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(3, 0.2, 0.8), woodMat);
+            seat.position.y = 1;
+            const back = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 0.2), woodMat);
+            back.position.y = 1.6;
+            back.position.z = -0.3;
+            const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1, 0.2), woodMat);
+            leg1.position.set(-1.3, 0.5, 0);
+            const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1, 0.2), woodMat);
+            leg2.position.set(1.3, 0.5, 0);
+            group.add(seat, back, leg1, leg2);
+            return group;
+        }
+        function createLampPost() {
+            const group = new THREE.Group();
+            const postMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.8, roughness: 0.4 });
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 4, 12), postMat);
+            post.position.y = 2;
+            const lampLight = new THREE.PointLight(0xffddaa, 0, 20, 2);
+            lampLight.position.y = 4.2;
+            lampLight.castShadow = true;
+            lampLight.userData.isLamp = true; // For identifying and toggling
+            const lampHead = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffddaa }));
+            lampHead.position.y = 4.2;
+            group.add(post, lampLight, lampHead);
+            return group;
+        }
+        function createSprinkler() {
+            const group = new THREE.Group();
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.9, roughness: 0.3 });
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.2, 16), baseMat);
+            const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 8), baseMat);
+            pipe.position.y = 0.75;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.2), baseMat);
+            head.position.y = 1.5;
+            
+            const radius = 5;
+            const waterEffectGeo = new THREE.CircleGeometry(radius, 32);
+            const waterEffectMat = new THREE.MeshBasicMaterial({ color: 0x639bff, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+            const waterEffect = new THREE.Mesh(waterEffectGeo, waterEffectMat);
+            waterEffect.rotation.x = -Math.PI / 2;
+            waterEffect.position.y = 0.1;
+
+            group.add(base, pipe, head, waterEffect);
+            return group;
+        }
+        function createCat() {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x666666 });
+            const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.8, 4, 8), bodyMat);
+            body.position.y = 0.5;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), bodyMat);
+            head.position.y = 1.2;
+            group.add(body, head);
+            return group;
+        }
+        function createDog() {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+            const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1, 4, 8), bodyMat);
+            body.position.y = 0.5;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 16), bodyMat);
+            head.position.y = 1.3;
+            group.add(body, head);
+            return group;
+        }
+        function createOwl() {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x967969 });
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), bodyMat);
+            body.position.y = 0.7;
+            group.add(body);
+            return group;
+        }
+        function createDragon() {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2E8B57 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 2), bodyMat);
+            body.position.y = 0.7;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), bodyMat);
+            head.position.y = 1;
+            head.position.z = -1.2;
+            group.add(body, head);
+            return group;
+        }
+        function createPhoenix() {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshPhongMaterial({ color: 0xFF4500, emissive: 0xFF4500, emissiveIntensity: 0.5 });
+            const body = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.5, 8), bodyMat);
+            body.position.y = 1;
+            group.add(body);
+            return group;
+        }
+        function createFountain() {
+            const group = new THREE.Group();
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.8 });
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.5, 32), stoneMat);
+            const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.5, 16), stoneMat);
+            mid.position.y = 0.75;
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.3, 32), stoneMat);
+            top.position.y = 1.65;
+            group.add(base, mid, top);
+            return group;
+        }
+        function createGnome() {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0000ff });
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xffd1b5 });
+            const hatMat = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.8, 8), bodyMat);
+            body.position.y = 0.4;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), headMat);
+            head.position.y = 1;
+            const hat = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 8), hatMat);
+            hat.position.y = 1.4;
+            group.add(body, head, hat);
+            return group;
+        }
+
+        // --- HELPERS & UTILS ---
+        function onWindowResize() { 
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        function onDocumentMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            if (placementGhost) {
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObjects([soilMesh, scene.getObjectByName("grass")]);
+                if (intersects.length > 0) {
+                    placementGhost.position.copy(intersects[0].point);
+                    placementGhost.position.y += 0.1;
+                    placementGhost.visible = true;
+                } else {
+                    placementGhost.visible = false;
+                }
+            } else if (selectedTool === 'sell') {
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObjects(scene.children, true);
+                let foundTarget = false;
+                if (intersects.length > 0) {
+                    const firstObject = intersects[0].object;
+                    const firstGroup = firstObject.parent instanceof THREE.Group ? firstObject.parent : firstObject;
+                    if (firstObject.userData.isFruit || (firstGroup.userData.plantInfo?.isGrown && !firstGroup.userData.plantInfo.isPermanent)) {
+                        sellIndicator.position.copy(firstGroup.position);
+                        sellIndicator.position.y = 0.15;
+                        sellIndicator.visible = true;
+                        foundTarget = true;
+                    }
+                }
+                if (!foundTarget) {
+                    sellIndicator.visible = false;
+                }
+            }
+        }
+        function onDocumentMouseClick(event) {
+            if (event.target.closest('.modal-content') || event.target.closest('#ui-container')) {
+                return;
+            }
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(scene.children, true);
+            if (intersects.length > 0) {
+                const firstIntersect = intersects[0];
+                const clickedObject = firstIntersect.object;
+                const clickedGroup = clickedObject.parent instanceof THREE.Group ? clickedObject.parent : clickedObject;
+
+                if (selectedTool === 'move') {
+                    if (!movingPlant) {
+                        if (clickedGroup.userData.plantInfo) {
+                            movingPlant = clickedGroup;
+                            createPlacementGhost(movingPlant.userData.plantInfo.type);
+                            updateInfoBox(`Selected ${movingPlant.userData.plantInfo.name}. Click a new spot to move it.`);
+                        }
+                    } else {
+                        if (firstIntersect.object.name === "soil" || firstIntersect.object.name === "grass") {
+                            movingPlant.position.copy(firstIntersect.point);
+                            movingPlant.position.y = 0.1;
+                            updateInfoBox(`Moved ${movingPlant.userData.plantInfo.name}.`);
+                            movingPlant = null;
+                            if (placementGhost) scene.remove(placementGhost);
+                            placementGhost = null;
+                            selectTool(null, null);
+                        }
+                    }
+                } else if (selectedTool && PLANT_TYPES[selectedTool] && clickedObject.name === "soil") {
+                    plantSeed(firstIntersect.point, { ...PLANT_TYPES[selectedTool], type: selectedTool });
+                    const toolToRemove = Array.from(document.querySelectorAll('.tool')).find(t => t.dataset.toolType === selectedTool);
+                    if (toolToRemove) toolToRemove.remove();
+                    selectTool(null, null);
+                } else if (selectedTool && (DECOR_TYPES[selectedTool] || TOOL_TYPES[selectedTool]?.placeable) && (clickedObject.name === "soil" || clickedObject.name === "grass")) {
+                    placeItem(firstIntersect.point, selectedTool);
+                    const toolToRemove = Array.from(document.querySelectorAll('.tool')).find(t => t.dataset.toolType === selectedTool);
+                    if (toolToRemove) toolToRemove.remove();
+                    selectTool(null, null);
+                } else if (selectedTool === 'sell') {
+                    sellIndicator.visible = false;
+                    if (clickedObject.userData.isFruit) {
+                        harvestAndSellFruit(clickedObject);
+                    } else if (clickedGroup.userData.plantInfo?.isGrown && !clickedGroup.userData.plantInfo.isPermanent) {
+                        sellPlant(clickedGroup);
+                    }
+                } else if (selectedTool === 'fertilizer' && clickedGroup.userData.plantInfo && !clickedGroup.userData.plantInfo.isGrown) {
+                    growPlant(clickedGroup, true);
+                    const toolToRemove = Array.from(document.querySelectorAll('.tool')).find(t => t.dataset.toolType === selectedTool);
+                    if (toolToRemove) toolToRemove.remove();
+                    selectTool(null, null);
+                }
+            }
+        }
+        function selectTool(toolType, toolElement) {
+            document.querySelectorAll('.tool').forEach(t => t.classList.remove('selected'));
+            
+            if(placementGhost) {
+                scene.remove(placementGhost);
+                placementGhost = null;
+            }
+            sellIndicator.visible = false;
+            movingPlant = null;
+
+            if (selectedTool === toolType) {
+                selectedTool = null;
+                updateInfoBox('Tool deselected.');
+                return;
+            }
+
+            selectedTool = toolType;
+            if (toolElement) {
+                toolElement.classList.add('selected');
+                if (toolType !== 'move') { // 'move' tool is not a one-time use item
+                    toolElement.dataset.toolType = toolType;
+                }
+                updateInfoBox(`Selected ${toolElement.title}.`);
+                if (DECOR_TYPES[toolType] || TOOL_TYPES[toolType]?.placeable) {
+                    createPlacementGhost(toolType);
+                }
+            } else {
+                updateInfoBox('Tool deselected.');
+            }
+        }
+        function getItemEmoji(type) {
+            const emojis = {
+                'common_daisy': '🌱', 'common_marigold': '🌼', 'common_sunflower': '🌻', 'common_pansy': '🌸',
+                'rare_rose': '🌹', 'rare_tulip': '🌷', 'rare_orchid': '🌸',
+                'legendary_crystal': '💎', 'legendary_lotus': '☀️',
+                'mythic_celestial': '🌌',
+                'common_apple_tree': '🌳', 'rare_lemon_tree': '🌳', 'legendary_gem_tree': '🌳', 'mythic_starfruit_tree': '🌳',
+                'common_berry_bush': '🌿', 'rare_glowshroom': '🍄', 'legendary_moonpetal_flower': '🌙', 'mythic_crystal_spire': '💎',
+                'bench': '🪑', 'lamppost': '💡', 'sprinkler': '💦', 'fountain': '⛲', 'gnome': '🍄', 'bird_bath': '🐦',
+                'fertilizer': '💰', 'super_fertilizer': '🚀', 'move_tool': ' shovel ',
+            };
+            return emojis[type] || '❓';
+        }
+        function updateMoneyDisplay() { 
+            moneyDisplay.textContent = `$${playerMoney}`; 
+            if (playerMoney >= 600 && !achievements.reached600) {
+                updateInfoBox("Congratulations! You've earned over $600!");
+                achievements.reached600 = true;
+            }
+            populatePlantShopUI();
+            populatePetShopUI();
+            populateToolShop();
+            populateDecorShop();
+            checkQuestProgress({type: 'earn', amount: playerMoney});
+        }
+        function updateInfoBox(message) { infoBox.textContent = message; }
+        
+        function startRestockTimers() {
+            let plantTimeLeft = 240; // 4 minutes
+            let petTimeLeft = 600; // 10 minutes
+
+            clearInterval(plantRestockInterval);
+            clearInterval(petRestockInterval);
+
+            const updatePlantTimerDisplay = () => {
+                const minutes = Math.floor(plantTimeLeft / 60);
+                const seconds = plantTimeLeft % 60;
+                plantRestockTimerDisplay.textContent = `New stock in: ${minutes}:${seconds.toString().padStart(2, '0')}`;
+            };
+            
+            const updatePetTimerDisplay = () => {
+                const minutes = Math.floor(petTimeLeft / 60);
+                const seconds = petTimeLeft % 60;
+                petRestockTimerDisplay.textContent = `New pets in: ${minutes}:${seconds.toString().padStart(2, '0')}`;
+            };
+            
+            updatePlantTimerDisplay();
+            updatePetTimerDisplay();
+
+            plantRestockInterval = setInterval(() => {
+                plantTimeLeft--;
+                updatePlantTimerDisplay();
+                if (plantTimeLeft <= 0) {
+                    plantTimeLeft = 240;
+                    restockPlantShop();
+                }
+            }, 1000);
+            
+            petRestockInterval = setInterval(() => {
+                petTimeLeft--;
+                updatePetTimerDisplay();
+                if (petTimeLeft <= 0) {
+                    petTimeLeft = 600;
+                    restockPetShop();
+                }
+            }, 1000);
+        }
+
+        function updateDayNightCycle(deltaTime) {
+            cycleTimer += deltaTime;
+            const isDay = cycleState === 'DAY';
+            const currentDuration = isDay ? dayDuration : nightDuration;
+            const targetSettings = isDay ? daySettings : nightSettings;
+            const sourceSettings = isDay ? nightSettings : daySettings;
+
+            if (cycleTimer < transitionDuration) {
+                const progress = cycleTimer / transitionDuration;
+                scene.background.lerpColors(sourceSettings.skyColor, targetSettings.skyColor, progress);
+                scene.fog.color.lerpColors(sourceSettings.fogColor, targetSettings.fogColor, progress);
+                ambientLight.intensity = THREE.MathUtils.lerp(sourceSettings.ambientIntensity, targetSettings.ambientIntensity, progress);
+                sunLight.intensity = THREE.MathUtils.lerp(sourceSettings.sunIntensity, targetSettings.sunIntensity, progress);
+            }
+            else if (cycleTimer > currentDuration - transitionDuration) {
+                const progress = (cycleTimer - (currentDuration - transitionDuration)) / transitionDuration;
+                scene.background.lerpColors(targetSettings.skyColor, sourceSettings.skyColor, progress);
+                scene.fog.color.lerpColors(targetSettings.fogColor, sourceSettings.fogColor, progress);
+                ambientLight.intensity = THREE.MathUtils.lerp(targetSettings.ambientIntensity, sourceSettings.ambientIntensity, progress);
+                sunLight.intensity = THREE.MathUtils.lerp(targetSettings.sunIntensity, sourceSettings.sunIntensity, progress);
+            }
+
+            if (cycleTimer >= currentDuration) {
+                cycleTimer = 0;
+                const wasDay = isDay;
+                cycleState = wasDay ? 'NIGHT' : 'DAY';
+                if (!wasDay) { // If it was night and is now day
+                    inGameDayCounter++;
+                    checkWeatherEvents();
+                }
+                updateInfoBox(`The sun has ${wasDay ? 'set' : 'risen'}.`);
+                
+                decorObjects.forEach(obj => {
+                    obj.traverse(child => {
+                        if (child.isPointLight && child.userData.isLamp) {
+                            child.intensity = wasDay ? 2.0 : 0;
+                        }
+                    });
+                });
+            }
+        }
+
+        function checkWeatherEvents() {
+            const dayInCycle = inGameDayCounter % 59;
+            if (dayInCycle === 19) {
+                weatherState = 'RAIN';
+                updateInfoBox("A gentle rain has started to fall.");
+            } else if (dayInCycle === 0 && inGameDayCounter > 0) {
+                weatherState = 'STORM';
+                updateInfoBox("A storm is brewing!");
+            } else {
+                if (weatherState !== 'CLEAR') updateInfoBox("The weather has cleared up.");
+                weatherState = 'CLEAR';
+            }
+        }
+
+        function updateWeather(deltaTime) {
+            rainParticles.visible = (weatherState === 'RAIN' || weatherState === 'STORM');
+            
+            if (rainParticles.visible) {
+                const positions = rainParticles.geometry.attributes.position.array;
+                for (let i = 0; i < positions.length; i += 3) {
+                    positions[i+1] -= 20 * deltaTime;
+                    if (positions[i+1] < 0) {
+                        positions[i+1] = 50;
+                    }
+                }
+                rainParticles.geometry.attributes.position.needsUpdate = true;
+            }
+
+            if (weatherState === 'STORM') {
+                stormFlashTimer -= deltaTime;
+                if (stormFlashTimer <= 0) {
+                    if (Math.random() < 0.1) {
+                        ambientLight.intensity = 2.0;
+                        setTimeout(() => { 
+                            if(cycleState === 'NIGHT') ambientLight.intensity = nightSettings.ambientIntensity; 
+                        }, 100);
+                    }
+                    stormFlashTimer = 0.5;
+                }
+            }
+        }
+        
+        // --- SAVE/LOAD SYSTEM ---
+        function saveGame(isManual) {
+            const savedPlants = plantsAndTrees.map(p => ({
+                type: p.userData.plantInfo.type,
+                isGrown: p.userData.plantInfo.isGrown,
+                plantedAt: p.userData.plantInfo.plantedAt,
+                finalGrowthTime: p.userData.plantInfo.finalGrowthTime,
+                position: p.position,
+                isPermanent: p.userData.plantInfo.isPermanent,
+                hasFruit: p.userData.plantInfo.hasFruit,
+                nextProductionTime: p.userData.plantInfo.nextProductionTime
+            }));
+
+            const savedDecor = decorObjects.map(d => ({
+                type: d.userData.itemType,
+                position: d.position
+            }));
+            
+            const savedPets = pets.map(p => ({
+                type: p.userData.petInfo.type,
+                isEgg: p.userData.petInfo.isEgg,
+                hatched: p.userData.petInfo.hatched,
+                hatchFinishTime: p.userData.petInfo.hatchFinishTime,
+                position: p.position
+            }));
+
+            const saveData = {
+                money: playerMoney,
+                plants: savedPlants,
+                decor: savedDecor,
+                pets: savedPets,
+                soilScale: soilMesh.scale.x,
+                dayCounter: inGameDayCounter,
+                toolsOwned: toolsOwned,
+                totalPlayTime: totalPlayTime,
+                achievements: achievements,
+                currentQuestIndex: currentQuestIndex,
+                questProgress: questProgress
+            };
+
+            localStorage.setItem('3dGardenSave', JSON.stringify(saveData));
+            if (isManual) {
+                updateInfoBox("Game Saved!");
+            }
+        }
+
+        function loadGame() {
+            if (isLoading) return;
+            isLoading = true;
+
+            const savedData = localStorage.getItem('3dGardenSave');
+            if (!savedData) {
+                updateInfoBox("Welcome to Grow a Garden!");
+                isLoading = false;
+                return;
+            }
+
+            [...plantsAndTrees, ...decorObjects, ...pets, ...fruits].forEach(obj => scene.remove(obj));
+            plantsAndTrees.length = 0;
+            decorObjects.length = 0;
+            pets.length = 0;
+            fruits.length = 0;
+            
+            const data = JSON.parse(savedData);
+
+            playerMoney = data.money;
+            soilMesh.scale.set(data.soilScale || 1, 1, data.soilScale || 1);
+            inGameDayCounter = data.dayCounter || 0;
+            totalPlayTime = data.totalPlayTime || 0;
+            toolsOwned = data.toolsOwned || { expansion: false, autoCollector: false, goldenWateringCan: false, move_tool: false };
+            achievements = data.achievements || { reached600: false, boughtLegendary: false };
+            currentQuestIndex = data.currentQuestIndex || 0;
+            questProgress = data.questProgress || 0;
+            legendaryUnlocked = totalPlayTime >= 1800;
+
+            updateMoneyDisplay();
+            
+            populateToolShop();
+
+            (data.decor || []).forEach(decorData => {
+                placeItem(new THREE.Vector3(decorData.position.x, decorData.position.y, decorData.position.z), decorData.type);
+            });
+
+            (data.plants || []).forEach(plantData => {
+                const plantInfo = { ...PLANT_TYPES[plantData.type], type: plantData.type };
+                if (plantData.isPermanent) {
+                    const model = createGrownPlant(plantInfo.type);
+                    model.position.set(plantData.position.x, plantData.position.y, plantData.position.z);
+                    model.userData.plantInfo = { ...plantInfo, ...plantData };
+                    scene.add(model);
+                    plantsAndTrees.push(model);
+                } else {
+                    const timeElapsed = Date.now() - plantData.plantedAt;
+                    const timeRemaining = plantData.finalGrowthTime - timeElapsed;
+
+                    if (plantData.isGrown || timeRemaining <= 0) {
+                        const flowerGroup = createGrownPlant(plantInfo.type);
+                        flowerGroup.position.set(plantData.position.x, plantData.position.y, plantData.position.z);
+                        flowerGroup.userData.plantInfo = { ...plantInfo, isGrown: true };
+                        scene.add(flowerGroup);
+                        plantsAndTrees.push(flowerGroup);
+                    } else {
+                        const saplingGroup = new THREE.Group();
+                        const stemGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8);
+                        const stemMat = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+                        const stem = new THREE.Mesh(stemGeo, stemMat);
+                        stem.position.y = 0.25;
+                        saplingGroup.add(stem);
+                        
+                        saplingGroup.position.set(plantData.position.x, plantData.position.y, plantData.position.z);
+                        saplingGroup.castShadow = true;
+                        saplingGroup.userData.plantInfo = { ...plantInfo, isGrown: false, plantedAt: plantData.plantedAt, finalGrowthTime: plantData.finalGrowthTime };
+                        scene.add(saplingGroup);
+                        plantsAndTrees.push(saplingGroup);
+                        
+                        setTimeout(() => growPlant(saplingGroup), timeRemaining);
+                    }
+                }
+            });
+            
+            (data.pets || []).forEach(petData => {
+                const petInfo = { ...PET_EGG_TYPES[petData.type], type: petData.type };
+                const timeRemaining = petData.hatchFinishTime - Date.now();
+
+                if (petData.hatched || timeRemaining <= 0) {
+                    const petModel = createHatchedPet(petInfo.type);
+                    petModel.position.set(petData.position.x, petData.position.y, petData.position.z);
+                    petModel.userData.petInfo = { ...petInfo, isEgg: false, hatched: true };
+                    scene.add(petModel);
+                    pets.push(petModel);
+                } else {
+                    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshStandardMaterial({ color: 0xfff0e1 }));
+                    egg.position.set(petData.position.x, petData.position.y, petData.position.z);
+                    egg.userData.petInfo = { ...petInfo, isEgg: true, hatched: false, hatchFinishTime: petData.hatchFinishTime };
+                    scene.add(egg);
+                    pets.push(egg);
+                    setTimeout(() => hatchPet(egg), timeRemaining);
+                }
+            });
+
+            updateInfoBox("Game Loaded Successfully!");
+            isLoading = false;
+        }
+
+        function createGrownPlant(type) {
+            const plantFunctions = {
+                'common_daisy': createDaisy, 'common_marigold': createMarigold, 'common_sunflower': createSunflower, 'common_pansy': createDaisy,
+                'rare_rose': createRose, 'rare_tulip': createGlowTulip, 'rare_orchid': createOrchid,
+                'legendary_crystal': createCrystalFlower, 'legendary_lotus': createSunstoneLotus,
+                'mythic_celestial': createCelestialBloom,
+                'common_apple_tree': createAppleTree, 'rare_lemon_tree': createAppleTree, 
+                'legendary_gem_tree': createAppleTree, 'mythic_starfruit_tree': createAppleTree,
+                'common_berry_bush': createBerryBush, 'rare_glowshroom': createGlowshroom,
+                'legendary_moonpetal_flower': createCrystalFlower, 'mythic_crystal_spire': createCrystalFlower,
+            };
+            return (plantFunctions[type] || (() => new THREE.Group()))();
+        }
+
+        function createHatchedPet(type) {
+            const petFunctions = {
+                'common_cat': createCat, 'common_dog': createDog,
+                'rare_owl': createOwl, 'legendary_dragon': createDragon, 'mythic_phoenix': createPhoenix
+            };
+            return (petFunctions[type] || (() => new THREE.Group()))();
+        }
+
+        function createDecorItem(type) {
+            const decorFunctions = {
+                'bench': createBench, 'lamppost': createLampPost, 'fountain': createFountain, 'gnome': createGnome, 'bird_bath': createBench
+            };
+             return (decorFunctions[type] || (() => new THREE.Group()))();
+        }
+        
+        function createToolItem(type) {
+            const toolFunctions = {
+                'sprinkler': createSprinkler
+            };
+            return (toolFunctions[type] || (() => new THREE.Group()))();
+        }
+
+        // --- QUEST SYSTEM ---
+        function updateQuestUI() {
+            const quest = QUESTS[currentQuestIndex];
+            if (!quest) {
+                document.getElementById('quest-description').textContent = "You have completed all quests!";
+                document.getElementById('quest-progress').textContent = "";
+                document.getElementById('quest-reward').textContent = "";
+                return;
+            }
+            document.getElementById('quest-description').textContent = quest.description;
+            let progressText = "";
+            if (quest.type === 'earn') {
+                progressText = `$${Math.min(questProgress, quest.goal)} / $${quest.goal}`;
+            } else {
+                progressText = `${questProgress} / ${quest.goal}`;
+            }
+            document.getElementById('quest-progress').textContent = `Progress: ${progressText}`;
+            document.getElementById('quest-reward').textContent = `Reward: $${quest.reward}`;
+        }
+
+        function checkQuestProgress(action) {
+            const quest = QUESTS[currentQuestIndex];
+            if (!quest) return;
+
+            let progressMade = false;
+            if (action.type === quest.type) {
+                if (quest.type === 'sell' && action.rarity === quest.rarity) {
+                    questProgress++;
+                    progressMade = true;
+                } else if (quest.type === 'own_pet') {
+                    questProgress = pets.length > 0 ? 1 : 0;
+                    progressMade = true;
+                }
+            }
+            if (quest.type === 'earn') {
+                 questProgress = playerMoney;
+                 progressMade = true;
+            }
+
+            if (progressMade && questProgress >= quest.goal) {
+                playerMoney += quest.reward;
+                questSynth.triggerAttackRelease("C6", "4n");
+                updateInfoBox(`Quest Complete: ${quest.description} You earned $${quest.reward}!`);
+                updateMoneyDisplay();
+                currentQuestIndex++;
+                questProgress = 0;
+                if (QUESTS[currentQuestIndex]?.type === 'earn') {
+                    questProgress = playerMoney;
+                }
+            }
+        }
+        
+        // --- PET & TREE ABILITIES ---
+        function updatePetAbilities(deltaTime) {
+            pets.forEach(pet => {
+                const info = pet.userData.petInfo;
+                if (!info || !info.hatched) return;
+
+                if (!petAbilityTimers[pet.uuid]) {
+                    petAbilityTimers[pet.uuid] = 60;
+                }
+                petAbilityTimers[pet.uuid] -= deltaTime;
+
+                if (petAbilityTimers[pet.uuid] <= 0) {
+                    if (info.type === 'common_cat') {
+                        const foundMoney = Math.floor(Math.random() * 5) + 1;
+                        playerMoney += foundMoney;
+                        updateMoneyDisplay();
+                        updateInfoBox(`Your ${info.name.replace(' Egg', '')} found $${foundMoney}!`);
+                    }
+                    petAbilityTimers[pet.uuid] = 60;
+                }
+            });
+        }
+
+        function updateTreeProduction() {
+            plantsAndTrees.forEach(plant => {
+                const info = plant.userData.plantInfo;
+                if (!info || !info.isPermanent || info.hasFruit) return;
+
+                if (Date.now() > info.nextProductionTime) {
+                    let fruitColor = 0xff0000; // Default
+                    if (info.type.includes('apple')) fruitColor = 0xff0000;
+                    if (info.type.includes('lemon')) fruitColor = 0xffff00;
+                    if (info.type.includes('gem')) fruitColor = 0x00ffff;
+                    if (info.type.includes('starfruit')) fruitColor = 0xffd700;
+                    if (info.type.includes('berry')) fruitColor = 0xcc00cc;
+                    if (info.type.includes('shroom')) fruitColor = 0x8a2be2;
+                    if (info.type.includes('moonpetal')) fruitColor = 0xf0f8ff;
+                    if (info.type.includes('crystal')) fruitColor = 0xadd8e6;
+                    
+                    const fruit = createFruit(fruitColor, plant);
+                    scene.add(fruit);
+                    fruits.push(fruit);
+                    info.hasFruit = true;
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const deltaTime = clock.getDelta();
+            totalPlayTime += deltaTime;
+
+            if (!legendaryUnlocked && totalPlayTime >= 1800) {
+                legendaryUnlocked = true;
+                updateInfoBox("You've played for 30 minutes! Legendary items are now unlocked!");
+            }
+            
+            if (fireflies) {
+                fireflies.rotation.y += deltaTime * 0.1;
+            }
+
+            updateDayNightCycle(deltaTime);
+            updateWeather(deltaTime);
+            updatePetAbilities(deltaTime);
+            updateTreeProduction();
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // --- START ---
+        init();
+    </script>
+</body>
+</html>
